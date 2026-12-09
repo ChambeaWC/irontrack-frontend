@@ -3,6 +3,8 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { Login } from './pages/Login';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { MemberDashboard } from './pages/MemberDashboard';
+import { ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 
 function ProtectedRoute({ children, allowedRole }) {
   const { isLoggedIn, user } = useAuth();
@@ -49,6 +51,7 @@ function App() {
           <Route path="*" element={<h1>404 - Página no encontrada</h1>} />
         </Routes>
       </BrowserRouter>
+      <ToastContainer position="bottom-right" autoClose={2500} theme="dark" />
     </AuthProvider>
   );
 }

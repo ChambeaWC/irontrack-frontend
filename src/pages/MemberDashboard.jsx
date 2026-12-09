@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { groupRoutinesByWeekAndDay } from '../utils/routineHelpers';
@@ -13,16 +14,20 @@ export const MemberDashboard = () => {
 
   const [myRoutines, setMyRoutines] = useState([]);
   const [selectedWeek, setSelectedWeek] = useState(1);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!user?.id) return;
 
     const loadMyRoutines = async () => {
+      setLoading(true);
       try {
         const flatRoutines = await api.getUserRoutines(user.id);
         setMyRoutines(groupRoutinesByWeekAndDay(flatRoutines));
       } catch (err) {
-        alert(err.message || 'Error al cargar tus rutinas');
+        toast.error(err.message || 'Error al cargar tus rutinas');
+      } finally {
+        setLoading(false);
       }
     };
 
@@ -58,17 +63,11 @@ export const MemberDashboard = () => {
         })
       );
     } catch (err) {
-      alert(err.message || 'No se pudo actualizar el estado del ejercicio');
+      toast.error(err.message || 'No se pudo actualizar el estado del ejercicio');
     }
   };
 
-  const handleReportProgress = async (e, week, day, exerciseId) => {
-    e.stopPropagation();
-    const actualWeight = prompt('¿Cuánto peso levantaste realmente? (kg):');
-    if (!actualWeight || isNaN(actualWeight)) return;
-
-    const parsedWeight = parseFloat(actualWeight);
-
+  const handleReportProgress = async (week, day, exerciseId, parsedWeight) => {
     try {
       await api.updateProgress(exerciseId, {
         actualWeight: parsedWeight,
@@ -90,8 +89,9 @@ export const MemberDashboard = () => {
           return r;
         })
       );
+      toast.success('Peso registrado');
     } catch (err) {
-      alert(err.message || 'No se pudo guardar el peso registrado');
+      toast.error(err.message || 'No se pudo guardar el peso registrado');
     }
   };
 
@@ -119,7 +119,11 @@ export const MemberDashboard = () => {
       />
 
       <main>
-        {weekRoutines.length > 0 ? (
+        {loading ? (
+          <div className="empty-state-container">
+            <h2>Cargando tu rutina...</h2>
+          </div>
+        ) : weekRoutines.length > 0 ? (
           <div className="routine-grid">
             {weekRoutines.map((routine) => (
               <MemberDayCard

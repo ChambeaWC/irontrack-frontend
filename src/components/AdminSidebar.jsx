@@ -5,6 +5,7 @@ export const AdminSidebar = ({
   onSearchChange,
   selectedMember,
   onSelectMember,
+  onDeleteMember,
   newMemberName,
   onNewMemberNameChange,
   newMemberUser,
@@ -65,14 +66,27 @@ export const AdminSidebar = ({
         className="search-input"
       />
 
-      <ul className="member-list">
+<ul className="member-list">
         {filteredMembers.map((member) => (
           <li
             key={member.id}
             className={`member-item ${selectedMember?.id === member.id ? 'active' : ''}`}
             onClick={() => onSelectMember(member)}
+            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
           >
-            {member.name}
+            <span>{member.name}</span>
+            <button
+              type="button"
+              className="btn-del"
+              title={`Eliminar a ${member.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeleteMember(member);
+              }}
+              style={{ padding: '2px 7px', fontSize: '0.75rem' }}
+            >
+              ✗
+            </button>
           </li>
         ))}
       </ul>

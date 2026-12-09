@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'react-toastify';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
 import { groupRoutinesByWeekAndDay } from '../utils/routineHelpers';
@@ -7,6 +8,7 @@ import { AdminSidebar } from '../components/AdminSidebar';
 import { ExerciseAssignmentForm } from '../components/ExerciseAssignmentForm';
 import { WeekSelector } from '../components/WeekSelector';
 import { AdminRoutineCard } from '../components/AdminRoutineCard';
+import { ConfirmModal } from '../components/ConfirmModal';
 import './AdminDashboard.css';
 
 export const AdminDashboard = () => {
@@ -20,6 +22,9 @@ export const AdminDashboard = () => {
   const [routinesState, setRoutinesState] = useState([]);
   const [catalog, setCatalog] = useState([]);
   const [selectedWeekFilter, setSelectedWeekFilter] = useState(1);
+
+  const [loadingRoutines, setLoadingRoutines] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState(null);
 
   const [assignMode, setAssignMode] = useState('all');
   const [targetWeek, setTargetWeek] = useState(1);
@@ -54,7 +59,7 @@ export const AdminDashboard = () => {
         setMembers(membersData);
         setCatalog(exercisesData);
       } catch (err) {
-        alert(err.message || 'Error al cargar los datos iniciales');
+        toast.error(err.message || 'Error al cargar los datos iniciales');
       }
     };
 
@@ -63,11 +68,14 @@ export const AdminDashboard = () => {
 
   // Cargar rutinas del socio seleccionado
   const fetchMemberRoutines = useCallback(async (memberId) => {
+    setLoadingRoutines(true);
     try {
       const flatRoutines = await api.getUserRoutines(memberId);
       setRoutinesState(groupRoutinesByWeekAndDay(flatRoutines));
     } catch (err) {
-      alert(err.message || 'Error al cargar las rutinas del socio');
+      toast.error(err.message || 'Error al cargar las rutinas del socio');
+    } finally {
+      setLoadingRoutines(false);
     }
   }, []);
 
@@ -96,9 +104,29 @@ export const AdminDashboard = () => {
       setNewMemberName('');
       setNewMemberUser('');
       setNewMemberPassword('');
+      toast.success('Socio creado correctamente');
     } catch (err) {
-      alert(err.message || 'No se pudo crear el socio');
+      toast.error(err.message || 'No se pudo crear el socio');
     }
+  };
+
+  const handleDeleteMember = (member) => {
+    setConfirmDialog({
+      title: 'Eliminar socio',
+      message: `¿Seguro que querés eliminar a ${member.name} y todas sus rutinas?`,
+      onConfirm: async () => {
+        try {
+          await api.deleteMember(member.id);
+          setMembers((prev) => prev.filter((m) => m.id !== member.id));
+          if (selectedMember?.id === member.id) setSelectedMember(null);
+          toast.success('Socio eliminado');
+        } catch (err) {
+          toast.error(err.message || 'No se pudo eliminar el socio');
+        } finally {
+          setConfirmDialog(null);
+        }
+      },
+    });
   };
 
   const handleCreateToCatalog = async (e) => {
@@ -110,9 +138,31 @@ export const AdminDashboard = () => {
       const created = await api.createExercise(trimmed);
       setCatalog((prev) => [...prev, created].sort((a, b) => a.name.localeCompare(b.name)));
       setNewCatalogExName('');
+      toast.success('Ejercicio agregado al catálogo');
     } catch (err) {
-      alert(err.message || 'No se pudo agregar el ejercicio al catálogo');
+      toast.error(err.message || 'No se pudo agregar el ejercicio al catálogo');
     }
+  };
+
+  const handleDeleteCatalogExercise = (exercise) => {
+    setConfirmDialog({
+      title: 'Eliminar del catálogo',
+      message: `¿Borrar "${exercise.name}" del catálogo global?`,
+      onConfirm: async () => {
+        try {
+          await api.deleteExercise(exercise.id);
+          setCatalog((prev) => prev.filter((c) => c.id !== exercise.id));
+          if (selectedMember) {
+            await fetchMemberRoutines(selectedMember.id);
+          }
+          toast.success('Ejercicio eliminado del catálogo');
+        } catch (err) {
+          toast.error(err.message || 'No se pudo eliminar el ejercicio');
+        } finally {
+          setConfirmDialog(null);
+        }
+      },
+    });
   };
 
   const resetForm = () => {
@@ -145,6 +195,7 @@ export const AdminDashboard = () => {
           reps,
           weight,
         });
+        toast.success('Ejercicio actualizado');
       } else {
         await api.createRoutine({
           userId: selectedMember.id,
@@ -164,12 +215,13 @@ export const AdminDashboard = () => {
         if (assignMode === 'single') {
           setSelectedWeekFilter(targetWeek);
         }
+        toast.success('Rutina guardada correctamente');
       }
 
       await fetchMemberRoutines(selectedMember.id);
       resetForm();
     } catch (err) {
-      alert(err.message || 'Error al guardar el ejercicio');
+      toast.error(err.message || 'Error al guardar el ejercicio');
     }
   };
 
@@ -184,15 +236,22 @@ export const AdminDashboard = () => {
     setEditingEx(ex);
   };
 
-  const handleDeleteExercise = async (routine, exId) => {
-    if (!window.confirm('¿Borrar este ejercicio?')) return;
-
-    try {
-      await api.deleteRoutine(exId);
-      await fetchMemberRoutines(selectedMember.id);
-    } catch (err) {
-      alert(err.message || 'No se pudo eliminar el ejercicio');
-    }
+  const handleDeleteExercise = (routine, exId) => {
+    setConfirmDialog({
+      title: 'Eliminar ejercicio',
+      message: `¿Borrar este ejercicio del día ${routine.day} (Semana ${routine.week})?`,
+      onConfirm: async () => {
+        try {
+          await api.deleteRoutine(exId);
+          await fetchMemberRoutines(selectedMember.id);
+          toast.success('Ejercicio eliminado de la rutina');
+        } catch (err) {
+          toast.error(err.message || 'No se pudo eliminar el ejercicio');
+        } finally {
+          setConfirmDialog(null);
+        }
+      },
+    });
   };
 
   const handleDuplicateDay = async (sourceRoutine, destinationDay) => {
@@ -204,8 +263,9 @@ export const AdminDashboard = () => {
         toDay: destinationDay,
       });
       await fetchMemberRoutines(selectedMember.id);
+      toast.success(`Día duplicado a ${destinationDay}`);
     } catch (err) {
-      alert(err.message || 'No se pudo duplicar el día');
+      toast.error(err.message || 'No se pudo duplicar el día');
     }
   };
 
@@ -225,6 +285,7 @@ export const AdminDashboard = () => {
           setSelectedMember(member);
           resetForm();
         }}
+        onDeleteMember={handleDeleteMember}
         newMemberName={newMemberName}
         onNewMemberNameChange={setNewMemberName}
         newMemberUser={newMemberUser}
@@ -250,6 +311,27 @@ export const AdminDashboard = () => {
             + Agregar al Catálogo
           </button>
         </form>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
+          {catalog.map((ex) => (
+            <span
+              key={ex.id}
+              className="progress-badge"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px' }}
+            >
+              {ex.name}
+              <button
+                type="button"
+                onClick={() => handleDeleteCatalogExercise(ex)}
+                style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 'bold' }}
+                title={`Eliminar ${ex.name}`}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+
         <hr className="divider" />
 
         {selectedMember ? (
@@ -294,19 +376,25 @@ export const AdminDashboard = () => {
             />
 
             <div className="routine-grid">
-              {dayRoutines.map((rutina) => (
-                <AdminRoutineCard
-                  key={`${rutina.week}-${rutina.day}`}
-                  routine={rutina}
-                  onEditExercise={loadExerciseToEdit}
-                  onDeleteExercise={handleDeleteExercise}
-                  onDuplicateDay={handleDuplicateDay}
-                />
-              ))}
-              {dayRoutines.length === 0 && (
-                <p className="empty-state">
-                  No hay rutina cargada para la Semana {selectedWeekFilter}.
-                </p>
+              {loadingRoutines ? (
+                <p className="empty-state">Cargando rutinas...</p>
+              ) : (
+                <>
+                  {dayRoutines.map((rutina) => (
+                    <AdminRoutineCard
+                      key={`${rutina.week}-${rutina.day}`}
+                      routine={rutina}
+                      onEditExercise={loadExerciseToEdit}
+                      onDeleteExercise={handleDeleteExercise}
+                      onDuplicateDay={handleDuplicateDay}
+                    />
+                  ))}
+                  {dayRoutines.length === 0 && (
+                    <p className="empty-state">
+                      No hay rutina cargada para la Semana {selectedWeekFilter}.
+                    </p>
+                  )}
+                </>
               )}
             </div>
           </>
@@ -314,6 +402,14 @@ export const AdminDashboard = () => {
           <h2 className="section-header">Seleccioná un socio en el menú lateral.</h2>
         )}
       </main>
+
+      <ConfirmModal
+        isOpen={Boolean(confirmDialog)}
+        title={confirmDialog?.title}
+        message={confirmDialog?.message}
+        onConfirm={confirmDialog?.onConfirm}
+        onCancel={() => setConfirmDialog(null)}
+      />
     </div>
   );
 };
