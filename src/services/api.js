@@ -17,6 +17,15 @@ async function request(endpoint, options = {}) {
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
+    // Token vencido o inválido: cerrar sesión y volver al login
+    // (se excluye el login, donde un 401 significa credenciales incorrectas)
+    if (response.status === 401 && endpoint !== "/auth/login") {
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+      window.location.href = "/";
+      throw new Error("Tu sesión expiró. Iniciá sesión nuevamente.");
+    }
+
     const message = data?.message || "Error en la comunicación con el servidor";
     throw new Error(message);
   }
